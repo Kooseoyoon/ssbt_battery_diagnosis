@@ -181,9 +181,11 @@ class PackScorer:
     """Precomputed view of C for the millions of calls a search makes.
 
     Every row is shifted to its own pack start, so a pack's value is one
-    column-wise minimum. Exhausted data is stored as -inf: the minimum then
-    drops below any threshold, which is how the scorer notices that a curve
-    ran out before the pack retired and raises, as the plain path does.
+    column-wise minimum. Keep the longest remaining row and pad the shorter
+    rows with -inf. The effective horizon then depends only on the cells in
+    the pack, matching the plain path; an unused cell's diagnostic length
+    cannot shorten another pack's trace. A padding value encountered before
+    retirement raises instead of contributing capacity.
     """
 
     __slots__ = ("S", "thr", "n_cells", "_calls")
@@ -192,12 +194,13 @@ class PackScorer:
         C = np.asarray(C, dtype=float)
         starts = np.array([future_measurement_idx(_n_of(n_vec, i))
                            for i in range(C.shape[0])])
-        width = C.shape[1] - int(starts.max())
+        width = C.shape[1] - int(starts.min())
         if width < 1:
             raise ValueError("diagnostic uses up every column of C")
-        S = np.empty((C.shape[0], width), dtype=float)
+        S = np.full((C.shape[0], width), -np.inf, dtype=float)
         for i, s0 in enumerate(starts):
-            S[i] = C[i, s0:s0 + width]
+            remaining = max(C.shape[1] - int(s0), 0)
+            S[i, :remaining] = C[i, s0:]
         S[~np.isfinite(S)] = -np.inf
         self.S = S
         self.thr = float(thr)

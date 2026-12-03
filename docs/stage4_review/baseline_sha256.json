@@ -1,0 +1,22 @@
+{
+  "src/common/pack.py": {
+    "before_sha256": "bd34a048532831783846989db275a57bd6ae627512d000b6a3dd087ef9514a90",
+    "after_sha256": "4a04a2098df222b133c3398c25e75dcdbfaa036300f17d1606ff05caa79738a8"
+  },
+  "src/common/search.py": {
+    "before_sha256": "31b31dc9763b60adbba0e869801efb3983f548d743a2d9fcd203cb73b6e0813f",
+    "after_sha256": "65f51e820dc17b3dc9314fdb8c934f5a30225a9579e96e832edc50ce32bbaf32"
+  },
+  "src/stage4_pack_assembly.py": {
+    "before_sha256": "3a3f6cbf6bb9044056c221c3ef111caa77ecece375df58b676db689326d7b75c",
+    "after_sha256": "4e5124bf061b05f77c9d4fd93d22c67c7c4d5fd7ec72d506207885c9be09e2d2"
+  },
+  "tests/test_stage4_review_regressions.py": {
+    "before_sha256": null,
+    "after_sha256": "c110137400575773c59f2f64ebfe26f8134879c7410eaf9eca0d3a633ae43852"
+  },
+  "README_STAGE4_REVIEW.md": {
+    "before_sha256": null,
+    "after_sha256": "0f7b94f46ce9f0f20844607c03c120e5a3f9a8969fa1c2895c051250ce52ad89"
+  }
+}

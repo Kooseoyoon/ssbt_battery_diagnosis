@@ -32,7 +32,7 @@ from .pack import UNUSED, check_labels
 
 __all__ = ["SearchConfig", "StartResult", "SearchResult",
            "sorted_start", "random_start", "swap_search", "anneal", "best_of",
-           "start_stream"]
+           "start_stream", "canonical_labels", "assignment_key"]
 
 
 # ------------------------------------------------------------------ config
@@ -314,6 +314,35 @@ def anneal(labels, objective, pack_size, cfg=None, rng=None, kind="sa"):
 
 # ------------------------------------------------------------------ best of
 
+def assignment_key(labels):
+    """Label-invariant partition key: sorted packs and then unused positions.
+
+    A pack is represented by its sorted cell positions. Pack names carry no
+    physical meaning, so sorting those tuples supplies a deterministic order
+    for exact score ties without depending on the order of the starts.
+    """
+    raw = np.asarray(labels)
+    if raw.ndim != 1:
+        raise ValueError("labels must be a one-dimensional array")
+    values = raw.astype(int)
+    if not np.array_equal(values, raw) or np.any(values < UNUSED):
+        raise ValueError("labels must contain integer pack numbers or UNUSED (-1)")
+    used_labels = np.unique(values[values != UNUSED])
+    packs = tuple(sorted(tuple(np.flatnonzero(values == p).tolist())
+                         for p in used_labels))
+    unused = tuple(np.flatnonzero(values == UNUSED).tolist())
+    return packs, unused
+
+
+def canonical_labels(labels):
+    """Return the same partition with pack IDs ordered by cell membership."""
+    packs, _ = assignment_key(labels)
+    result = np.full(len(labels), UNUSED, dtype=int)
+    for pack_number, members in enumerate(packs):
+        result[list(members)] = pack_number
+    return result
+
+
 def start_stream(base, kind, which):
     """Random stream for one start, keyed by the start's name (not its place).
 
@@ -325,11 +354,13 @@ def start_stream(base, kind, which):
 def best_of(starts, objective, pack_size, cfg=None, rng=None, seed=None):
     """Run every start through hill climbing (and SA), keep the best.
 
-    `starts` is a sequence of (kind, labels). Ties keep the earlier start, so
-    passing the industry assignment first makes the result at least as good
-    as that baseline and keeps G from turning negative.
+    `starts` is a sequence of (kind, labels). Exact score ties are resolved by
+    the partition's canonical cell-membership key and then start name. The
+    winning score remains at least as good as every start's score, while the
+    returned partition no longer depends on which tied start was listed first.
 
-    Each start draws its own streams from `seed` (falling back to cfg.seed)
+    Each start draws its own streams from `seed` (or one draw from `rng`,
+    falling back to cfg.seed when neither is supplied)
     and its own *name*, not its position, so a start lands on the same answer
     wherever it sits in the list and whether the starts are run one after
     another or in parallel. Start names must therefore be unique.
@@ -337,7 +368,10 @@ def best_of(starts, objective, pack_size, cfg=None, rng=None, seed=None):
     cfg = cfg or SearchConfig()
     t0 = time.perf_counter()
     starts = list(starts)
-    base = cfg.seed if seed is None else seed
+    if not starts:
+        raise ValueError("at least one search start is required")
+    base = (int(seed) if seed is not None else
+            int(rng.integers(0, 2**31 - 1)) if rng is not None else cfg.seed)
     kinds = [kind for kind, _ in starts]
     if len(set(kinds)) != len(kinds):
         raise ValueError("start names must be unique: they pick the random streams")
@@ -350,7 +384,9 @@ def best_of(starts, objective, pack_size, cfg=None, rng=None, seed=None):
             out.append(anneal(labels, objective, pack_size, cfg,
                               start_stream(base, kind, 1), kind + "+sa"))
 
-    best = max(out, key=lambda r: r.value)
-    return SearchResult(labels=best.labels, value=best.value,
+    for result in out:
+        result.labels = canonical_labels(result.labels)
+    best = min(out, key=lambda r: (-r.value, assignment_key(r.labels), str(r.kind)))
+    return SearchResult(labels=best.labels.copy(), value=best.value,
                         best_kind=best.kind, seed=int(base), starts=out,
                         seconds=time.perf_counter() - t0)

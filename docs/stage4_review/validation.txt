@@ -1,0 +1,32 @@
+Stage 4 proposed corrections — local regression run
+test_explicit_annealing_is_rejected (test_stage4_review_regressions.AssignmentAndDiagnosticsRegressions.test_explicit_annealing_is_rejected) ... ok
+test_named_equal_value_starts_are_order_independent (test_stage4_review_regressions.AssignmentAndDiagnosticsRegressions.test_named_equal_value_starts_are_order_independent) ... ok
+test_omitted_config_uses_safe_no_annealing_default (test_stage4_review_regressions.AssignmentAndDiagnosticsRegressions.test_omitted_config_uses_safe_no_annealing_default) ... ok
+test_reported_censor_fraction_belongs_to_final_assignment (test_stage4_review_regressions.AssignmentAndDiagnosticsRegressions.test_reported_censor_fraction_belongs_to_final_assignment) ... ok
+test_warm_stream_does_not_change_when_random_starts_are_added (test_stage4_review_regressions.AssignmentAndDiagnosticsRegressions.test_warm_stream_does_not_change_when_random_starts_are_added) ... ok
+test_censored_sample_pack_uses_its_own_available_window (test_stage4_review_regressions.PackHorizonRegressions.test_censored_sample_pack_uses_its_own_available_window) ... ok
+test_common_fast_score_matches_plain_pack_with_heterogeneous_budgets (test_stage4_review_regressions.PackHorizonRegressions.test_common_fast_score_matches_plain_pack_with_heterogeneous_budgets) ... ok
+test_common_scorer_still_raises_for_genuinely_censored_pack (test_stage4_review_regressions.PackHorizonRegressions.test_common_scorer_still_raises_for_genuinely_censored_pack) ... ok
+test_pack_with_different_member_windows_stops_at_shortest_member (test_stage4_review_regressions.PackHorizonRegressions.test_pack_with_different_member_windows_stops_at_shortest_member) ... ok
+test_sample_score_ignores_unused_cells_diagnostic_length (test_stage4_review_regressions.PackHorizonRegressions.test_sample_score_ignores_unused_cells_diagnostic_length) ... ok
+test_small_scenario_values_match_pack_local_reference (test_stage4_review_regressions.PackHorizonRegressions.test_small_scenario_values_match_pack_local_reference) ... ok
+test_absolute_and_relative_regret_have_explicit_units (test_stage4_review_regressions.PerScenarioRegressions.test_absolute_and_relative_regret_have_explicit_units) ... ok
+test_invalid_scenario_counts_are_rejected (test_stage4_review_regressions.PerScenarioRegressions.test_invalid_scenario_counts_are_rejected) ... ok
+test_numba_matches_numpy_with_heterogeneous_horizons (test_stage4_review_regressions.PerScenarioRegressions.test_numba_matches_numpy_with_heterogeneous_horizons) ... skipped 'Numba is not installed'
+test_oracle_including_method_never_worsens_true_value (test_stage4_review_regressions.PerScenarioRegressions.test_oracle_including_method_never_worsens_true_value) ... ok
+test_scenario_search_never_worsens_a_star (test_stage4_review_regressions.PerScenarioRegressions.test_scenario_search_never_worsens_a_star) ... ok
+test_worker_count_does_not_change_results (test_stage4_review_regressions.PerScenarioRegressions.test_worker_count_does_not_change_results) ... ok
+test_nonfinite_inputs_are_rejected (test_stage4_review_regressions.ScorerContractRegressions.test_nonfinite_inputs_are_rejected) ... ok
+test_same_contents_scorer_can_be_reused (test_stage4_review_regressions.ScorerContractRegressions.test_same_contents_scorer_can_be_reused) ... ok
+test_stale_capacity_array_is_rejected (test_stage4_review_regressions.ScorerContractRegressions.test_stale_capacity_array_is_rejected) ... ok
+test_stale_diagnostic_lengths_are_rejected (test_stage4_review_regressions.ScorerContractRegressions.test_stale_diagnostic_lengths_are_rejected) ... ok
+test_stale_threshold_is_rejected (test_stage4_review_regressions.ScorerContractRegressions.test_stale_threshold_is_rejected) ... ok
+
+----------------------------------------------------------------------
+Ran 22 tests in 0.087s
+
+OK (skipped=1)
+
+Additional CLI smoke run: synthetic 6 cells, 3 scenarios, processed .npz and sample .npz in a temporary directory. Expected/per-sample/Oracle run and output saves succeeded; --timing also succeeded.
+Original 122 tests and real 200-scenario data: not available in this workspace.
+Numba compilation/execution: not verified here.
