@@ -285,3 +285,19 @@ class PerScenarioRegressions(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AstarLabelsRegression(unittest.TestCase):
+    def test_per_sample_returns_astar_start_labels(self):
+        q = toy_samples()
+        a_star = np.asarray([0, 0, 1, 1, 2, 2])
+        res = stage4.assemble_per_sample(q, np.zeros(6, int), 2, a_star, config(),
+                                         np.random.default_rng(6), workers=1)
+        self.assertEqual(res.astar_labels.shape, (3, 6))
+        scorer = stage4.SampleScorer(q, np.zeros(6, int), fast=False)
+        for s, lab in enumerate(res.astar_labels):
+            pack.check_labels(lab, 2, n_cells=6)
+            # A*에서 출발한 교환 탐색은 그 시나리오에서 A*보다 나빠지지 않는다
+            one = stage4.SampleScorer(q[:, s:s + 1], np.zeros(6, int), fast=False)
+            self.assertGreaterEqual(one.labels(lab), one.labels(a_star) - 1e-9)
+            self.assertLessEqual(one.labels(lab), res.v_best[s] + 1e-9)

@@ -469,6 +469,7 @@ class PerSampleResult:
     v_star: np.ndarray                  # (S,) V_s(A*)
     info: dict = None
     seconds: float = 0.0
+    astar_labels: np.ndarray = None     # (S, N) A*에서 출발한 교환 탐색의 도착 배정 (Stage 5 국소 DFF용)
 
     @property
     def regret(self) -> np.ndarray:
@@ -510,7 +511,8 @@ def _one_scenario(args):
     unimproved = astar_won and (astar_result.accepted_pack + astar_result.accepted_unused) == 0
     return (res.labels.astype(np.int16), float(res.value),
             float(sc.labels(a_star)), astar_won, unimproved,
-            sum(r.hit_max_sweeps for r in res.starts), len(res.starts))
+            sum(r.hit_max_sweeps for r in res.starts), len(res.starts),
+            astar_result.labels.astype(np.int16))
 
 
 def assemble_per_sample(Q, n_vec, pack_size, A_star, cfg=None, rng=None,
@@ -571,6 +573,7 @@ def assemble_per_sample(Q, n_vec, pack_size, A_star, cfg=None, rng=None,
               "n_starts_total": int(sum(o[6] for o in out)),
               "scenario_seeds": seeds.astype(int).tolist()},
         seconds=time.perf_counter() - t0,
+        astar_labels=np.stack([o[7] for o in out]),
     )
 
 
