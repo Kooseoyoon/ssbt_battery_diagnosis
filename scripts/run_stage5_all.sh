@@ -8,7 +8,7 @@
 set -u
 cd "$(dirname "$0")/.."
 
-if [ -n "$(git status --porcelain src configs)" ]; then
+if [ -n "$(git status --porcelain --untracked-files=no src configs)" ]; then
   echo "src/ 또는 configs/에 커밋 안 된 변경이 있다. 커밋한 뒤 돌려야 메타데이터의 commit이 맞다." >&2
   exit 1
 fi
