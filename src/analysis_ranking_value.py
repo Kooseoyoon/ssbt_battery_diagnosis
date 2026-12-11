@@ -39,14 +39,29 @@ def spearman(a, b):
     return float(spearmanr(a, b)[0])
 
 
-def sorted_value(C, scores, pack, n_vec):
+def sorted_value(C, scores, pack, n_vec, thr=EOL):
     from common.pack import PackScorer
     from common.search import sorted_start
     lab = sorted_start(np.asarray(scores, float), pack, C.shape[0])
-    return PackScorer(C, n_vec, EOL).labels(lab)
+    return PackScorer(C, n_vec, thr).labels(lab)
 
 
-def curve(C, T, pack, draws=200, seed=0, sigmas=SIGMAS):
+def ridge_oof(X, y, folds):
+    """fold 밖 예측(리지, 결측은 학습 fold 중앙값, 표준화·리지 강도도 학습 fold 안에서)."""
+    from sklearn.impute import SimpleImputer
+    from sklearn.linear_model import RidgeCV
+    from sklearn.pipeline import make_pipeline
+    from sklearn.preprocessing import StandardScaler
+    p = np.zeros(len(y))
+    for k in np.unique(folds):
+        tr, te = folds != k, folds == k
+        m = make_pipeline(SimpleImputer(strategy="median"), StandardScaler(),
+                          RidgeCV(alphas=np.logspace(-3, 4, 30))).fit(X[tr], y[tr])
+        p[te] = m.predict(X[te])
+    return p
+
+
+def curve(C, T, pack, draws=200, seed=0, sigmas=SIGMAS, thr=EOL):
     """(sigma, rho, V) 행 목록. 모든 셀 n = 10."""
     g = np.random.default_rng([seed, pack])
     z = normal_scores(T)
@@ -56,14 +71,14 @@ def curve(C, T, pack, draws=200, seed=0, sigmas=SIGMAS):
         for _ in range(draws if s > 0 else 1):
             sc = g.standard_normal(len(T)) if np.isinf(s) else z + s * g.standard_normal(len(T))
             rows.append({"pack_size": pack, "sigma": s, "rho": spearman(sc, T),
-                         "V": sorted_value(C, sc, pack, n10)})
+                         "V": sorted_value(C, sc, pack, n10, thr)})
     return rows
 
 
 def binned(df, width=0.05):
     import pandas as pd
     d = df.copy()
-    d["bin"] = (np.floor(d["rho"] / width) * width + width / 2).round(3)
+    d["bin"] = (np.floor(np.minimum(d["rho"], 1 - 1e-9) / width) * width + width / 2).round(3)
     g = d.groupby(["pack_size", "bin"])["gain"]
     return pd.DataFrame({"mean": g.mean(), "p05": g.quantile(.05), "p95": g.quantile(.95),
                          "n": g.size()}).reset_index()
@@ -108,9 +123,15 @@ def plot(curve_b, pts, base, path):
             if b in (10, 25, 40):
                 ax.annotate(f"{b}", (row.rho, row.gain_net), textcoords="offset points", xytext=(6, -10),
                             fontsize=8, color="#191919")
-        for name, row in p[~p.point.str.startswith("gp") & (p.point != "current")].iterrows():
+        for _, row in p[p.point == "ridge"].iterrows():
+            ax.plot(row.rho, row.gain_net, "D", color="#191919", ms=7, label="선형 회귀 (같은 특징, 10사이클)")
+        for _, row in p[p.point.str.startswith("deep_sorting")].iterrows():
+            ls = "--" if row.point.endswith("author") else ":"
+            lab = "Deep Sorting (저자 시드)" if row.point.endswith("author") else "Deep Sorting (시드 50개 평균)"
+            ax.axhline(row.gain_net, color="#191919", ls=ls, lw=1, label=lab)
+        for _, row in p[p.point.str.startswith("extra:")].iterrows():
             ax.plot(row.rho, row.gain_net, "D", color="#191919", ms=6)
-            ax.annotate(row.point, (row.rho, row.gain_net), textcoords="offset points", xytext=(6, 4),
+            ax.annotate(row.point[6:], (row.rho, row.gain_net), textcoords="offset points", xytext=(6, 4),
                         fontsize=8)
         ax.axhline(0, color=GRAY, lw=0.8)
         ax.set_xlim(0, 1.03)
@@ -119,8 +140,36 @@ def plot(curve_b, pts, base, path):
         ax.grid(alpha=0.25, lw=0.5)
         ax.spines[["top", "right"]].set_visible(False)
     axes[0].set_ylabel("현행 대비 재고 누적 용량 증가 (%)")
-    axes[0].legend(fontsize=8, loc="upper left", frameon=False)
+    axes[0].legend(fontsize=7.5, loc="upper left", frameon=False)
     fig.suptitle("수명 순위 정확도가 재조립 팩 성능을 결정한다 (Deep Sorting 86셀, EOL 60%)", fontsize=11)
+    fig.tight_layout()
+    fig.savefig(path, dpi=200)
+    return path
+
+
+def plot_lfp(curve_b, cur_pts, path):
+    """LFP(UConn) 곡선: 현행 점만 (GP 예측은 LFP에 없음)."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    packs = sorted(curve_b.pack_size.unique())
+    fig, axes = plt.subplots(1, len(packs), figsize=(4.2 * len(packs), 4.2), sharey=True)
+    axes = np.atleast_1d(axes)
+    for ax, k in zip(axes, packs):
+        c = curve_b[curve_b.pack_size == k]
+        ax.fill_between(c["bin"], c["p05"], c["p95"], color=BLUE, alpha=0.15, lw=0)
+        ax.plot(c["bin"], c["mean"], color=BLUE, lw=2, label="정렬 배정 (가상 예측)")
+        r = cur_pts[cur_pts.pack_size == k].iloc[0]
+        ax.plot(r.rho, 0, "s", color=GRAY, ms=8, label="현행 (용량 순)")
+        ax.axhline(0, color=GRAY, lw=0.8)
+        ax.set_xlim(-0.5, 1.03)
+        ax.set_title(f"{k}직렬 (팩 {int(r.n_packs)}개)")
+        ax.set_xlabel("수명 순위 정확도 (Spearman ρ)")
+        ax.grid(alpha=0.25, lw=0.5)
+        ax.spines[["top", "right"]].set_visible(False)
+    axes[0].set_ylabel("현행 대비 재고 누적 용량 증가 (%)")
+    axes[0].legend(fontsize=8, loc="upper left", frameon=False)
+    fig.suptitle("LFP에서도 같은 관계 (UConn 24셀, 2차 수명 0.5C, EOL 0.72Ah)", fontsize=11)
     fig.tight_layout()
     fig.savefig(path, dpi=200)
     return path
@@ -147,9 +196,12 @@ def main(argv=None):
     p.add_argument("--draws", type=int, default=200)
     p.add_argument("--tag", default="main")
     p.add_argument("--extra", nargs="*", default=[], help="이름=셀별점수.npy (클수록 오래 삶)")
+    p.add_argument("--no-gp", action="store_true", help="GP 점 생략(예측 샘플 없이 점검할 때)")
+    p.add_argument("--lfp-packs", type=int, nargs="*", default=[4, 8], help="LFP 곡선 팩 크기(빈 값이면 생략)")
     a = p.parse_args(argv)
 
     import pandas as pd
+    import json
     import stage4_pack_assembly as S4
     from common.samples import load_samples
     from common.search import SearchConfig
@@ -185,9 +237,38 @@ def main(argv=None):
         for spec in a.extra:
             name, f = spec.split("=", 1)
             sc = np.load(f).astype(float)
-            prow.append({"point": name, "budget": 10, "rep": -1, "pack_size": k, "rho": spearman(sc, T),
+            prow.append({"point": f"extra:{name}", "budget": 10, "rep": -1, "pack_size": k, "rho": spearman(sc, T),
                          "V_net": sorted_value(C, sc, k, n10), "V_free": sorted_value(C, sc, k, n10)})
-    prow += gp_points(C, T, a.pack_size, a.reps, lambda r, nv: load_samples(r, nv, tag=a.tag))
+    # 선형 회귀(Stage 2 S7b, 10사이클, folds.csv fold 밖 예측): GP와 같은 입력·같은 fold
+    fz = np.load(PROCESSED_DIR / "features_v2.npz", allow_pickle=True)
+    ids = np.load(PROCESSED_DIR / "C_full.npz")["cell_ids"].astype(int)
+    names = list(fz["feature_names"])
+    s7b = json.loads((RESULTS_DIR / "stage2_final_features.json").read_text(encoding="utf-8"))["main"]["features"]
+    Xr = fz["X"][:, 0, [names.index(f) for f in s7b]]
+    folds = pd.read_csv(PROCESSED_DIR / "folds.csv").set_index("cell_id").loc[ids, "fold"].to_numpy()
+    rp = ridge_oof(Xr, np.log(T), folds)
+    for k in a.pack_size:
+        v = sorted_value(C, rp, k, n10)
+        prow.append({"point": "ridge", "budget": 10, "rep": -1, "pack_size": k, "rho": spearman(rp, T),
+                     "V_net": v, "V_free": v})
+    # Deep Sorting(결정 13): 저자 시드와 시드 50개 평균. 순위가 아니라 군집이라 ρ 없음
+    dsf = PROCESSED_DIR / "ds_groups.json"
+    if dsf.exists():
+        from analysis_deep_sorting import ds_labels
+        from common.pack import PackScorer
+        js = json.loads(dsf.read_text(encoding="utf-8"))
+        row_of = {int(b): i for i, b in enumerate(ids)}
+        for k in a.pack_size:
+            sc_t = PackScorer(C, n10, EOL)
+            va = sc_t.labels(ds_labels(js["seeds_second_refinement"][str(js["author_seed"])], C[:, 1], row_of, k))
+            vs = np.mean([sc_t.labels(ds_labels(g, C[:, 1], row_of, k))
+                          for sd, g in js["seeds_second_refinement"].items() if sd != str(js["author_seed"])])
+            prow.append({"point": "deep_sorting_author", "budget": 1, "rep": -1, "pack_size": k, "rho": np.nan,
+                         "V_net": va, "V_free": va})
+            prow.append({"point": "deep_sorting_seedmean", "budget": 1, "rep": -1, "pack_size": k, "rho": np.nan,
+                         "V_net": vs, "V_free": vs})
+    if not a.no_gp:
+        prow += gp_points(C, T, a.pack_size, a.reps, lambda r, nv: load_samples(r, nv, tag=a.tag))
     pdf = pd.DataFrame(prow)
     for col in ("net", "free"):
         pdf[f"gain_{col}"] = 100 * (pdf[f"V_{col}"] / pdf.pack_size.map(lambda k: base[k]["V_cur"]) - 1)
@@ -209,6 +290,28 @@ def main(argv=None):
     print("\n== ρ 0.5~0.95 구간 기울기: ρ 0.1 증가당 현행 대비 증가율 " + ", ".join(slope))
     _korean_font()
     print(f"\n그림: {plot(cb, pdf, base, out / 'ranking_value.png')}")
+
+    # LFP(UConn) 곡선: 같은 정의, EOL은 파일의 eol_Ah
+    uf = PROCESSED_DIR / "uconn" / "C_uconn.npz"
+    if a.lfp_packs and uf.exists():
+        u = np.load(uf, allow_pickle=True)
+        CL, TL = u["C_full"].astype(float), np.load(PROCESSED_DIR / "uconn" / "T_eol_uconn.npy").astype(float)
+        thr = float(u["eol_Ah"])
+        nL = np.full(len(CL), 10)
+        lrows, cur = [], []
+        for k in a.lfp_packs:
+            vcur = sorted_value(CL, CL[:, 1], k, nL, thr)
+            r = pd.DataFrame(curve(CL, TL, k, max(a.draws, 300), thr=thr))
+            r["gain"] = 100 * (r["V"] / vcur - 1)
+            lrows.append(r)
+            cur.append({"pack_size": k, "rho": spearman(CL[:, 1], TL), "n_packs": len(CL) // k})
+        ldf = pd.concat(lrows)
+        ldf.to_csv(out / "curve_lfp.csv", index=False)
+        lb = binned(ldf, width=0.1)
+        print("\n== LFP 곡선 (ρ 0.1 구간별 현행 대비 %)")
+        print(lb.pivot(index="bin", columns="pack_size", values="mean").round(1).to_string())
+        print(f"LFP 현행 ρ = {cur[0]['rho']:.2f}")
+        print(f"그림: {plot_lfp(lb, pd.DataFrame(cur), out / 'ranking_value_lfp.png')}")
     print(f"저장: {out}/curve.csv, points.csv")
 
 
