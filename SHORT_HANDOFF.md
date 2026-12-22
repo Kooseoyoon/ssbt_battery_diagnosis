@@ -2,6 +2,8 @@
 
 송치영 · 2026-12-22 · 기준 저장소 Kooseoyoon/ssbt_battery_diagnosis · stage6-7 커밋 dffd104
 
+[한 장 요약](docs/short-gp/SSBT_GP_summary.png) · [결과와 비교 기준 PDF](docs/short-gp/SSBT_GP_guide.pdf)
+
 **처음 읽을 파일**　[오늘의 통합 결과](results/short_gp/handoff.html)를 내려받아 브라우저에서 연다. 그림과 표가 내장되어 있다.
 
 ## 발표에서 전달할 결론
